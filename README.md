@@ -1,5 +1,7 @@
 # 20 Claude Skills for E-commerce Owners
 
+Full guide: [20 Claude Skills for E-commerce Owners](https://adlume.co/blog/claude-skills-for-ecommerce/) on the AdLume blog.
+
 A pack of 20 practical Claude Skills for e-commerce owners, operators, and lean growth teams. The skills are designed to run without live platform integrations. They work from exports, screenshots, URLs, pasted reports, reviews, tickets, and store documentation.
 
 Each skill is a self-contained `SKILL.md` with triggers, required inputs, an analysis workflow, output format, and guardrails. Drop them into Claude Code and they activate automatically when their use case matches the conversation.
