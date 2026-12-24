@@ -43,7 +43,7 @@ standard, so the pack also runs in any other Agent Skills tool.
 - `references/getting-your-data.md` says where every input actually lives. The
   bottleneck for most stores is assembling the file, not the analysis, so route
   there before telling someone their data is insufficient.
-- `references/output-standard.md` holds the shared evidence, confidence and
+- `references/ecommerce-output-standard.md` holds the shared evidence, confidence and
   decision vocabulary every skill uses. `examples/` holds copy-paste prompts and
   worked output shapes. `playbooks/` chains skills into whole workflows.
 

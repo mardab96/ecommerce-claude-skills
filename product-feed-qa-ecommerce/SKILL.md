@@ -79,6 +79,9 @@ Every finding should include:
 
 If the evidence is weak, mark the finding as `hypothesis` or `needs_data` and lower confidence.
 
+If only a feed sample is supplied, state the sampled item count and do not
+present its findings as catalog-wide coverage or approval status.
+
 ## Output format
 
 ### Feed verdict

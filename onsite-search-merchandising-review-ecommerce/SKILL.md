@@ -52,7 +52,7 @@ Recommended additional input:
 
 ## Decision and evidence standard
 
-Tag every finding with evidence: `site_search_export`, `export`, `url`, `review_cluster`, `support_ticket`, `screenshot`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/output-standard.md`.
+Tag every finding with evidence: `site_search_export`, `export`, `url`, `review_cluster`, `support_ticket`, `screenshot`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/ecommerce-output-standard.md`.
 
 Rank findings by query volume covered per unit of work. One synonym rule that fixes a cluster outranks nine individual fixes.
 
@@ -87,6 +87,8 @@ Synonyms, tags, collection pages, and facets, ordered by volume covered per unit
 Say whether the search tool logs zero-result queries at all. If it does not, the most valuable half of this analysis does not exist yet, and switching logging on is the finding rather than a footnote.
 
 ## Example input and output
+
+Illustrative made-up case, not a real account.
 
 Input:
 

@@ -282,7 +282,7 @@ Inputs attached/pasted:
 Output:
 - promo verdict with the baseline stated
 - promo economics table
-- pull-forward check on the weeks after
+- check of the weeks after the promo: dip or recovery, and what the file cannot say about why
 - leakage findings
 - promo rules for the next calendar
 - missing data

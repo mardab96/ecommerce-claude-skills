@@ -1,0 +1,5 @@
+sku,units,orders,gross sales,discounts,returns,cogs unit,shipping cost,shipping charged,packaging cost,ad spend
+TEE-001,420,310,9240,840,0,9.5,1550,620,155,2380
+MUG-002,180,150,3420,360,0,7.2,610,240,90,1100
+BAG-003,95,88,5320,690,0,28.0,640,180,66,1480
+HAT-004,60,52,2010,180,0,11.0,230,80,30,150

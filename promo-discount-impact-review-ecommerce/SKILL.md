@@ -41,10 +41,10 @@ Recommended additional input:
 
 ## Analysis workflow
 
-0. **Fix the three windows first, in code.** With a daily revenue CSV, run `../scripts/promo_impact.py <file> --promo-start <date> --promo-end <date>`. It computes baseline, promo and recovery on the same per-day footing, prices the trough, and refuses to stay quiet when ad spend also rose. Doing this comparison by hand is where the trough gets left out of the story.
+0. **Fix the three windows first, in code.** With a daily revenue CSV, run `../scripts/promo_impact.py <file> --promo-start <date> --promo-end <date>`. It computes baseline, promo and recovery on the same per-day footing, averaged over the days actually present, and prices the trough. It stops when the baseline or promo window has no rows, withholds its read and warns when a window is incomplete, and reports a column the file does not have as absent, never as 0. Check that the file's last date covers the recovery window before reading the trough. When daily ad spend is supplied too, compare it before attributing the result. Doing this comparison by hand is where the trough gets left out of the story.
 1. Compare promo window to baseline on: orders, revenue, AOV, units per order, gross margin, new customer share.
 2. Compute the margin actually given away: discount value plus incremental shipping and fee costs.
-3. Look at the days after the promo. A deep trough after the peak is pull-forward, not growth.
+3. Look at the days after the promo. A deep trough after the peak means the promo window overstates the gain. The file shows the dip, not its cause (pulled-forward demand, stock-out or an ordinary lull), so name the cause only after checking stock and traffic.
 4. Split the buyers: customers who would likely have bought anyway versus buyers new to the store or new to the category.
 5. Check discount leakage: codes used outside their intended audience, stacking, repeat use, codes on public coupon sites, sitewide codes applied to already-thin SKUs.
 6. Check whether the promo trained the list to wait. Compare full-price sell-through before and after repeated promo cycles.
@@ -52,7 +52,7 @@ Recommended additional input:
 
 ## Decision and evidence standard
 
-Tag every finding with evidence: `export`, `margin_csv`, `cogs_export`, `promo_calendar`, `policy`, `support_ticket`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/output-standard.md`.
+Tag every finding with evidence: `export`, `margin_csv`, `cogs_export`, `promo_calendar`, `policy`, `support_ticket`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/ecommerce-output-standard.md`.
 
 Rank findings by margin given away rather than by revenue moved.
 
@@ -87,6 +87,8 @@ Three to five rules for the next calendar: what mechanic, what floor margin, wha
 The two inputs that most often turn this from a story into a measurement: ad spend by day across the same window, and margin for the discounted SKUs. Without the first, lift cannot be separated from budget. Without the second, the promo can only be judged on revenue.
 
 ## Example input and output
+
+Illustrative made-up case, not a real account.
 
 Input:
 

@@ -20,7 +20,7 @@ Common requests:
 
 Minimum useful input:
 
-- Order export with customer identifier, order date, order value, and first-order flag or enough history to derive it.
+- Order export with order id, customer identifier, order date, order value, and first-order flag or enough history to derive it. A line-item export needs the real order id on every row.
 - At least two full purchase cycles of history, or twelve months if the cycle is unknown.
 
 Recommended additional input:
@@ -40,7 +40,7 @@ Recommended additional input:
 
 ## Analysis workflow
 
-0. **The cohort table comes from `../scripts/cohort_read.py`, not from reading the export.** If the input is an order CSV, run `../scripts/cohort_read.py <file>` (add `--by source` or `--by first_product` to segment). It groups customers by first order, computes cumulative value at each horizon, prints the cohort size next to every number, and refuses to report a horizon a cohort has not lived through, printing a dash instead of a zero. That last guard is the one manual analysis gets wrong most often.
+0. **The cohort table comes from `../scripts/cohort_read.py`, not from reading the export.** If the input is an order CSV, run `../scripts/cohort_read.py <file>` (add `--by source` or `--by first_product` to segment). It needs a real order id column: it groups customers by first order and folds line items into one order by that id, never by customer and date, so two real orders by one customer on one day stay two orders. With no order id it stops with needs_data; a normalized file where every row is already one order is declared with `--rows-are-orders`. The value column is read as the order total and counted once per order id (pass `--value-grain line-revenue` only when it is the revenue of each line). A blank or unreadable value keeps the order and the cohort and leaves only that customer out of the money average, with `(known of mature)` shown. It leaves refunds out unless you pass `--net-refunds`, computes cumulative value at each horizon, prints the customer count `(n)` next to every number, and refuses to report a horizon a cohort has not lived through, printing a dash instead of a zero. Maturity is measured against the newest order in the file unless you pass `--as-of <export date>`, so pass it when the export is older than today. Slash dates the file does not settle stop the run until you pass `--date-order dmy|mdy`. That maturity guard is the one manual analysis gets wrong most often.
 1. Build monthly acquisition cohorts and track cumulative value per customer at 30, 60, 90, 180, and 365 days.
 2. Compute repeat rate at each horizon, and the median time between first and second order.
 3. Identify the second-order window: the period after which a customer who has not reordered rarely does. This is the window every retention flow should target.
@@ -51,7 +51,7 @@ Recommended additional input:
 
 ## Decision and evidence standard
 
-Tag every finding with evidence: `export`, `cohort_export`, `margin_csv`, `cogs_export`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/output-standard.md`.
+Tag every finding with evidence: `export`, `cohort_export`, `margin_csv`, `cogs_export`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/ecommerce-output-standard.md`.
 
 Rank findings by how much of the customer base they describe. A pattern in a segment of eleven people is a note, not a finding.
 
@@ -86,6 +86,8 @@ Two or three decisions this supports: bid targets, entry product, flow timing, d
 Say how many months of history the file actually holds, how many cohorts have reached each horizon, and whether guest checkout is fragmenting the same person across several customer records. All three cap what this analysis can honestly claim.
 
 ## Example input and output
+
+Illustrative made-up case, not a real account.
 
 Input:
 

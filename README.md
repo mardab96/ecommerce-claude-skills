@@ -55,21 +55,34 @@ The first version is intentionally practical: bring exports, screenshots, URLs, 
 
 1. Clone or download this repository.
 2. Copy the skill folders into your project's `.claude/skills/` directory, or into the user-level skills directory at `~/.claude/skills/`.
-3. Copy `scripts/` and `references/` alongside them. Ten skills reach for those by relative path (`../scripts/margin_stack.py`, `../references/output-standard.md`), so a skills-only copy installs the skills and quietly breaks their helpers.
+3. Copy the seven helper scripts and `references/` alongside them. Ten skills reach for those by relative path (`../scripts/margin_stack.py`, `../references/ecommerce-output-standard.md`), so a skills-only copy installs the skills and quietly breaks their helpers. The validator, the self-test and `scripts/README.md` stay in the cloned folder, because other packs ship files with the same names.
 4. Start a new Claude Code session. Skills will activate automatically when their description matches the conversation.
 
 ```bash
 git clone https://github.com/mardab96/ecommerce-claude-skills.git
-mkdir -p ~/.claude/skills
+mkdir -p ~/.claude/skills/scripts
 cp -r ecommerce-claude-skills/*ecommerce* \
-      ecommerce-claude-skills/scripts \
       ecommerce-claude-skills/references \
       ~/.claude/skills/
+cp ecommerce-claude-skills/scripts/catalog_scan.py \
+   ecommerce-claude-skills/scripts/cohort_read.py \
+   ecommerce-claude-skills/scripts/dispute_rate.py \
+   ecommerce-claude-skills/scripts/margin_stack.py \
+   ecommerce-claude-skills/scripts/promo_impact.py \
+   ecommerce-claude-skills/scripts/shipping_recovery.py \
+   ecommerce-claude-skills/scripts/subscription_survival.py \
+   ~/.claude/skills/scripts/
 ```
+
+**Upgrading from an earlier install.** This version renames `references/output-standard.md` to `references/ecommerce-output-standard.md`. Several packs in this series used the plain name, and a shared `~/.claude/skills/references/` kept whichever pack was installed last. The `cp` commands above add the new file and remove nothing, so an older `~/.claude/skills/references/output-standard.md` stays in place. Do not delete it blindly: it may belong to another pack or be your own edit. Other packs in this series (Landing Pages, LinkedIn, GTM, B2B, Marketing Workflows, Codex Sol) still ship their own `references/output-standard.md`, so keep that file if you use any of them.
+
+1. Hash the installed file: `shasum -a 256 ~/.claude/skills/references/output-standard.md`.
+2. Hash this pack's earlier copy from the repo history: `git -C ecommerce-claude-skills show $(git -C ecommerce-claude-skills rev-list -1 HEAD -- references/output-standard.md)~1:references/output-standard.md | shasum -a 256`.
+3. Same hash: it is this pack's earlier file and this pack no longer cites it, so you may delete it by hand. Different hash, or you edited it: keep it, or move it to a backup folder.
 
 ### Option B - Other Claude environments
 
-The skills are plain Markdown with YAML frontmatter. Paste the relevant `SKILL.md` content into context when you want to use it.
+The skills are plain Markdown with YAML frontmatter. Paste the relevant `SKILL.md` content into context when you want to use it. A skill that cites a file under `references/` or `scripts/` works best installed as a folder, so those files resolve; if you paste only the `SKILL.md`, paste the cited file too.
 
 ## Start here: what you can run today
 
@@ -197,8 +210,8 @@ nothing written back to your files.
 | [`scripts/dispute_rate.py`](scripts/dispute_rate.py) | Chargeback and Fraud Pattern Review |
 
 ```bash
-python3 scripts/margin_stack.py products.csv --payment-fee-pct 2.9
-python3 scripts/cohort_read.py orders.csv --by source
+python3 scripts/margin_stack.py products.csv --payment-fee-pct 2.9 --payment-fee-fixed 0.30 --platform-fee-pct 0
+python3 scripts/cohort_read.py orders.csv --by source --as-of 2026-10-01   # needs an order id column
 python3 scripts/catalog_scan.py catalog.csv
 ```
 
@@ -208,10 +221,10 @@ prints a dash rather than a zero, catalog counting is exhaustive or the output
 says it was sampled, a promo is never judged without its recovery period, and
 churn is never reported as one number.
 
-`scripts/validate-skills.py` checks every skill in the pack for required
+Run both from the cloned folder (`cd ecommerce-claude-skills`). `scripts/validate-skills.py` checks every skill in the pack for required
 sections, an activation phrase, workflow depth and undeclared evidence tags, and
-`scripts/selftest.py` runs seventeen regression checks over the analysis scripts,
-one per bug that actually shipped. Both have a `--selftest` or self-proving mode,
+`scripts/selftest.py` runs 73 regression checks over the analysis scripts,
+each one tied to a bug that actually shipped or a guarantee a script makes. Both have a `--selftest` or self-proving mode,
 because a check nobody has seen fail is not evidence of anything.
 
 ## Examples and playbooks
@@ -219,7 +232,7 @@ because a check nobody has seen fail is not evidence of anything.
 - Copy-paste prompts: [`examples/copy-paste-prompts.md`](examples/copy-paste-prompts.md)
 - Example outputs, including real script runs: [`examples/demo-outputs.md`](examples/demo-outputs.md)
 - Owner playbooks: [`playbooks/README.md`](playbooks/README.md)
-- Output quality rubric: [`references/output-standard.md`](references/output-standard.md)
+- Output quality rubric: [`references/ecommerce-output-standard.md`](references/ecommerce-output-standard.md)
 - Where every input actually lives in your admin panels: [`references/getting-your-data.md`](references/getting-your-data.md)
 - How the pack composes and where judgement shifts by store type: [`AGENTS.md`](AGENTS.md)
 - Version history: [`CHANGELOG.md`](CHANGELOG.md)

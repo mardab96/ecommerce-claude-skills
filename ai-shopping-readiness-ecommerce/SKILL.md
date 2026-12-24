@@ -20,7 +20,8 @@ Common requests:
 
 Minimum useful input:
 
-- Product page URLs or their rendered HTML.
+- Product page URLs only where the environment can fetch them; otherwise,
+  rendered HTML or structured-data exports.
 - Product feed sample if one exists.
 - Shipping, returns, and warranty policy pages.
 
@@ -52,7 +53,7 @@ Recommended additional input:
 
 ## Decision and evidence standard
 
-Tag every finding with evidence: `url`, `structured_data`, `feed_diagnostics`, `policy`, `export`, `screenshot`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/output-standard.md`.
+Tag every finding with evidence: `url`, `structured_data`, `feed_diagnostics`, `policy`, `export`, `screenshot`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/ecommerce-output-standard.md`.
 
 Rank findings by whether they misrepresent the product to a buyer, not by how modern the fix sounds.
 

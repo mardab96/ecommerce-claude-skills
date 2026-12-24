@@ -94,6 +94,8 @@ A concise brief for the person editing the page.
 
 ## Example input and output
 
+Illustrative made-up case, not a real account.
+
 Input:
 
 - product page URL

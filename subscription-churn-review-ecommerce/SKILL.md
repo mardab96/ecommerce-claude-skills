@@ -22,6 +22,8 @@ Minimum useful input:
 
 - Subscriber export: start date, cycle number, status, cancellation date.
 - Cancellation reasons if captured.
+- Billing-platform survival, cancellation, and failed-payment report for the
+  same period.
 - Billing interval and product.
 
 Recommended additional input:
@@ -43,7 +45,7 @@ Recommended additional input:
 ## Analysis workflow
 
 0. **Pull the platform's own numbers first.** Recharge, Skio, Stay AI and Shopify's native subscriptions already report cycle survival, cancellation reasons and failed-payment recovery. Start from that baseline and use this skill to interrogate it, not to re-derive it from a raw export. If the two disagree, the disagreement is itself a finding, usually about how pauses are counted.
-0b. **Then rebuild survival independently with `../scripts/subscription_survival.py`.** Run `../scripts/subscription_survival.py <file>`. It splits endings into voluntary, involuntary and paused-not-resumed, and it counts each cycle only against the subscribers who actually reached it. When your export has no churn-type column the script infers it from status and reason text and says how many rows it inferred: check that number against the billing platform before acting, because the involuntary share is what the whole analysis turns on.
+0b. **Then rebuild survival independently with `../scripts/subscription_survival.py`.** Run `../scripts/subscription_survival.py <file>`. It splits endings into voluntary, involuntary and paused (paused is not churn and is shown as an open count), and each cycle's churn is counted only against subscribers whose outcome at that cycle is known, so an active subscriber is not treated as having survived a cycle they are still in. It prints how every status value was mapped, so check that table first: only statuses such as active, trialing or pending count as live. When your export has no churn-type column the script infers it from status and reason text and says how many rows it inferred: check that number against the billing platform before acting, because the involuntary share is what the whole analysis turns on.
 1. Build survival by cycle: what share of subscribers reach cycle 2, 3, 4, 6, and 12.
 2. Split churn into voluntary, involuntary, and pause-not-resumed. Report each separately.
 3. For involuntary churn, check the dunning setup: retry count, retry spacing, card updater, pre-dunning notice, and what the customer sees.
@@ -54,7 +56,7 @@ Recommended additional input:
 
 ## Decision and evidence standard
 
-Tag every finding with evidence: `subscription_export`, `export`, `support_ticket`, `screenshot`, `policy`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/output-standard.md`.
+Tag every finding with evidence: `subscription_export`, `export`, `support_ticket`, `screenshot`, `policy`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/ecommerce-output-standard.md`.
 
 Rank findings by recoverable subscribers rather than by cancellation count. Involuntary churn usually outranks everything else on that measure.
 

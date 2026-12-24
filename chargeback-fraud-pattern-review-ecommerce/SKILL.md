@@ -42,10 +42,11 @@ Recommended additional input:
 
 ## Analysis workflow
 
-0. **Get the denominator right before anything else, with `../scripts/dispute_rate.py`.** A dispute filed in March belongs to the sale that happened in January, so dividing this month's disputes by this month's orders understates a rising problem. The script dates disputes by transaction where the export allows it, says so loudly when it cannot, clusters reason codes into families, and leaves anything it cannot classify visible instead of forcing it. Pass order volume with `--orders-per-month`; without it you get counts, and a count is not a rate.
+0. **Get the denominator right before anything else, with `../scripts/dispute_rate.py`.** A dispute filed in March belongs to the sale that happened in January, so dividing this month's disputes by this month's orders understates a rising problem. The script dates disputes by transaction where the export allows it, says so loudly when it cannot, clusters reason codes into families, and leaves anything it cannot classify visible instead of forcing it. Pass order volume with `--orders-per-month "2026-01=1200,2026-02=1100"`; without it you get counts, and a count is not a rate. A rate uses only disputes that have a transaction date, so disputes known only by filing month are listed apart without a rate. Months younger than `--window-days` (default 120) are marked as a floor, because disputes are still arriving. The reason-family line is a label from the filing, not a verified cause: confirm the store-side cause from orders and fulfilment before naming it.
 1. Trend the dispute rate over time and against order volume, and mark any policy, product, or campaign change that lines up with an inflection.
 2. Cluster disputes by product, channel, geography, order value band, and payment method.
-3. Separate the three real causes and size each: genuine fraud, service failure dressed as fraud, and friendly fraud.
+3. Separate and size genuine fraud, service failure, friendly fraud,
+   recurring-billing issues, and billing or processing errors.
 4. For service failures, trace back to the operational cause: delivery delays, missing tracking, unclear delivery promise, or a returns process so slow that customers dispute instead.
 5. For recurring billing, check notice before charge, descriptor clarity, and cancellation friction. Hard-to-cancel subscriptions convert into disputes.
 6. Review the fraud rules for over-blocking: what share of declines look like good customers, and what that costs against the fraud actually prevented.
@@ -53,7 +54,7 @@ Recommended additional input:
 
 ## Decision and evidence standard
 
-Tag every finding with evidence: `chargeback_export`, `export`, `payout_report`, `support_ticket`, `policy`, `screenshot`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/output-standard.md`.
+Tag every finding with evidence: `chargeback_export`, `export`, `payout_report`, `support_ticket`, `policy`, `screenshot`, `hypothesis`, or `needs_data`. Full vocabulary: `../references/ecommerce-output-standard.md`.
 
 Rank findings by disputed value plus the fee exposure behind it, not by dispute count.
 
@@ -88,6 +89,8 @@ What good traffic the current rules likely reject, and the cost basis for that e
 The declined-order export is the missing half of this picture. Disputes show what got through and went wrong; declines show what the rules rejected. Sizing over-blocking without them is guesswork, and it is the finding owners most want.
 
 ## Example input and output
+
+Illustrative made-up case, not a real account.
 
 Input:
 

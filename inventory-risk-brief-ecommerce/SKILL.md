@@ -96,6 +96,8 @@ Fields needed for better confidence.
 
 ## Example input and output
 
+Illustrative made-up case, not a real account.
+
 Input:
 
 - inventory export

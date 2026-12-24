@@ -15,7 +15,7 @@ Checks, each of which exists because it caught something real:
 - no placeholder or templated filler text
 - enough substance to be worth installing
 - guardrails section actually contains prohibitions
-- the evidence vocabulary a skill uses is declared in references/output-standard.md,
+- the evidence vocabulary a skill uses is declared in references/ecommerce-output-standard.md,
   so a skill cannot quietly invent a tag nothing else understands
 
 exit 0 = PASS, 1 = FAIL.
@@ -57,7 +57,7 @@ def section(text, heading):
 
 
 def known_tags():
-    std = ROOT / "references" / "output-standard.md"
+    std = ROOT / "references" / "ecommerce-output-standard.md"
     if not std.exists():
         return None
     return set(re.findall(r"`([a-z_]+)`", std.read_text(encoding="utf-8")))
@@ -102,7 +102,7 @@ def check(text, rel, tags):
         used = set(re.findall(r"`([a-z_]+)`", section(text, "Decision and evidence standard")))
         unknown = {t for t in used if t not in tags and "_" in t}
         for tag in sorted(unknown):
-            errors.append(f"{rel}: evidence tag `{tag}` is not declared in references/output-standard.md")
+            errors.append(f"{rel}: evidence tag `{tag}` is not declared in references/ecommerce-output-standard.md")
     return errors
 
 
@@ -138,7 +138,7 @@ def main():
 
     tags = known_tags()
     if tags is None:
-        print("WARNING: references/output-standard.md not found, skipping evidence tag check")
+        print("WARNING: references/ecommerce-output-standard.md not found, skipping evidence tag check")
 
     errors = []
     count = 0

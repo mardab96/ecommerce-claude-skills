@@ -9,25 +9,35 @@ reports that as catalog coverage. The percentages come out confident and wrong.
 Counting is mechanical, so it belongs in a script; the judgement about what to
 fix first stays in the skill.
 
-Input: one CSV with a row per product.
+Input: one CSV with a row per product (or per variant, with a handle column).
 
-  sku or handle                  required
+  handle, product id or sku      required, identifies the product
   title                          required
-  description                    optional but this is the point
+  description                    optional but this is the point; without the column the
+                                 thin, empty and duplicate counts are not measured
   category or product type       optional, gaps cluster by category
-  images or image count          optional
-  revenue and sessions           optional, used to weight the queue commercially
+  images or image count          optional; a count, or image URLs (Shopify "Image Src")
+  revenue, sessions              optional; revenue weights the work queue, sessions
+                                 break ties. One currency per file.
   gtin, brand, mpn, size, colour, material   optional, checked if present
 
-A Shopify-style export with one row per variant is collapsed to one record per
-handle before anything is counted, keeping the first non-empty value of each
-field, the highest image count and the longest description. Without that,
-continuation rows inflate the product count and every one reads as an empty
-description, and a product's image count is taken from whichever row came first.
+Product key. A handle (or product id) groups rows into one product. A Shopify-style
+export with one row per variant and per extra image is collapsed to one record per
+handle before anything is counted: the first non-empty value of each field, the
+longest description, the number of DISTINCT image URLs (or the highest image count),
+and revenue and sessions summed across the rows. With only a SKU column there is
+nothing that links variants to a product, so a row with a SKU but no title is
+counted and left out, not read as a product with an empty description.
+Attributes are checked per product: present if any row of the product has a value.
 
-Duplicate detection is exact-match on a normalised description, which is what
-catches supplier copy pasted across every reseller. Near-duplicate detection is
-deliberately not attempted here: a wrong fuzzy match is worse than none.
+A blank revenue or sessions cell is "unknown", not zero; a cell that cannot be read
+(or an amount such as 1,234 that may be a thousand or a decimal and the file does not
+say, see --number-format) is counted and left out.
+
+Duplicate detection is exact-match on a normalised description of at least
+--dup-min-words words, which is what catches supplier copy pasted across every
+reseller. Identical one-line descriptions are thin, not copied. Near-duplicate
+detection is deliberately not attempted here: a wrong fuzzy match is worse than none.
 
 usage:
   python3 scripts/catalog_scan.py catalog.csv
@@ -42,8 +52,9 @@ import json
 import re
 import sys
 
+KEY_ALIASES = ["handle", "product handle", "product id", "id", "sku", "variant sku"]
+GROUPING_KEYS = {"handle", "product handle", "product id", "id"}
 ALIASES = {
-    "sku": ["sku", "handle", "variant sku", "product id", "id"],
     "title": ["title", "name", "product title", "product name"],
     "description": ["description", "body html", "body (html)", "product description", "content"],
     "category": ["category", "product type", "type", "product category", "collection"],
@@ -53,10 +64,95 @@ ALIASES = {
 }
 ATTRIBUTES = ["gtin", "barcode", "brand", "mpn", "size", "colour", "color", "material", "age group", "condition"]
 
+CURRENCY_HEADERS = ("currency", "currency code", "presentment currency", "shop currency")
+
+
+TOTAL_LABELS = {"total", "totals", "grand total"}
+
+
+def is_total_row(row, *name_cols):
+    """True for an export's own totals line. Counting it next to the rows it
+    sums would double every figure."""
+    for cell in [next(iter(row.values()), "")] + [row.get(c) for c in name_cols]:
+        label = str(cell or "").strip().casefold()
+        if label in TOTAL_LABELS or label.startswith("total:"):
+            print("NOTE: totals row left out: %s" % cell, file=sys.stderr)
+            return True
+    return False
+
 
 def norm(s):
     return " ".join(str(s or "").strip().lower().replace("_", " ").split())
 
+
+def number_text(raw):
+    """(negative, digits-and-separators) or None when the cell is not a number."""
+    s = str(raw or "").strip()
+    neg = s.startswith("(") and s.endswith(")")
+    for ch in "()$£€\u00a0 ":
+        s = s.replace(ch, "")
+    if s.startswith("-"):
+        neg, s = True, s[1:]
+    return (neg, s) if re.fullmatch(r"[0-9]+([.,][0-9]+)*", s) else None
+
+
+def number_style(s):
+    """'us' (comma thousands, point decimal), 'eu' (point thousands, comma
+    decimal), 'plain' (no separator) or 'ambiguous' (one separator, three digits
+    after it: 1,234 or 1.234)."""
+    comma, dot = "," in s, "." in s
+    if comma and dot:
+        return "eu" if s.rfind(",") > s.rfind(".") else "us"
+    if comma:
+        return "us" if s.count(",") > 1 else ("ambiguous" if len(s.split(",")[1]) == 3 else "eu")
+    if dot:
+        return "eu" if s.count(".") > 1 else ("ambiguous" if len(s.split(".")[1]) == 3 else "us")
+    return "plain"
+
+
+def infer_number_format(raws):
+    """'us', 'eu', 'conflict' or None (nothing in the file settles it)."""
+    seen = set()
+    for raw in raws:
+        parsed = number_text(raw)
+        if parsed:
+            style = number_style(parsed[1])
+            if style in ("us", "eu"):
+                seen.add(style)
+    return "conflict" if len(seen) == 2 else (seen.pop() if seen else None)
+
+
+def parse_number(raw, file_format=None):
+    """(value, status). value is None unless status is 'ok'; status is 'blank',
+    'unreadable' or 'ambiguous' (1,234 or 1.234 and the file does not say which
+    style it uses). A cell is read as a number or it is counted, never turned
+    into zero."""
+    if not str(raw or "").strip():
+        return None, "blank"
+    parsed = number_text(raw)
+    if not parsed:
+        return None, "unreadable"
+    neg, s = parsed
+    style = number_style(s)
+    if style == "ambiguous":
+        if file_format not in ("us", "eu"):
+            return None, "ambiguous"
+        style = file_format
+    s = s.replace(".", "").replace(",", ".") if style == "eu" else s.replace(",", "")
+    try:
+        v = float(s)
+    except ValueError:
+        return None, "unreadable"
+    return (-v if neg else v), "ok"
+
+
+def currency_codes(rows, header):
+    """Distinct currency codes in an optional currency column (empty list when
+    there is no such column)."""
+    col = next((header[h] for h in CURRENCY_HEADERS if h in header), None)
+    if not col:
+        return []
+    return sorted({str(r.get(col) or "").strip().upper() for r in rows} - {""})
 
 def strip_html(s):
     return re.sub(r"<[^>]+>", " ", str(s or ""))
@@ -66,14 +162,15 @@ def words(s):
     return len([w for w in re.split(r"\s+", strip_html(s).strip()) if w])
 
 
-def money(raw):
-    s = str(raw or "").strip()
-    for ch in "()$£€ ,":
-        s = s.replace(ch, "")
-    try:
-        return float(s)
-    except ValueError:
-        return 0.0
+def image_refs(cell):
+    """(count, urls): a plain number is a count; anything else is a list of image
+    references split on whitespace, commas, semicolons or pipes."""
+    s = str(cell or "").strip()
+    if not s:
+        return None, set()
+    if re.fullmatch(r"\d+(\.0+)?", s):
+        return int(float(s)), set()
+    return None, {u for u in re.split(r"[\s,;|]+", s) if u}
 
 
 def main():
@@ -82,6 +179,10 @@ def main():
     ap.add_argument("--thin-words", type=int, default=40,
                     help="descriptions under this word count count as thin (default 40)")
     ap.add_argument("--min-images", type=int, default=3)
+    ap.add_argument("--dup-min-words", type=int, default=10,
+                    help="shorter descriptions are never reported as duplicate copy (default 10)")
+    ap.add_argument("--number-format", choices=("us", "eu"), default=None,
+                    help="us = 1,234.56 and eu = 1.234,56; settles a lone 1,234 when the file does not")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
 
@@ -91,102 +192,135 @@ def main():
     except OSError as exc:
         print("could not read %s: %s" % (args.csv_path, exc), file=sys.stderr)
         return 2
+    except UnicodeDecodeError:
+        print("could not read %s as UTF-8 text; save the export as CSV UTF-8" % args.csv_path,
+              file=sys.stderr)
+        return 2
     if not rows:
         print("no rows", file=sys.stderr)
         return 2
 
-    header = {norm(h): h for h in rows[0].keys()}
+    header = {norm(h): h for h in rows[0].keys() if h}
     cm = {}
     for key, aliases in ALIASES.items():
         for alias in aliases:
             if alias in header:
                 cm[key] = header[alias]
                 break
+    key_name = next((a for a in KEY_ALIASES if a in header), None)
     attr_cols = {a: header[a] for a in ATTRIBUTES if a in header}
 
-    if "sku" not in cm or "title" not in cm:
-        print("missing required columns: sku/handle and title", file=sys.stderr)
-        print("columns found: %s" % ", ".join(rows[0].keys()), file=sys.stderr)
+    if key_name is None or "title" not in cm:
+        print("missing required columns: handle/product id/sku and title", file=sys.stderr)
+        print("columns found: %s" % ", ".join(h for h in rows[0].keys() if h), file=sys.stderr)
+        return 2
+    key_col = header[key_name]
+    grouped = key_name in GROUPING_KEYS
+
+    rows = [r for r in rows if not is_total_row(r, key_col)]
+
+    codes = currency_codes(rows, header)
+    if len(codes) > 1:
+        print("the file mixes currencies (%s); revenue cannot be added across them. "
+              "Split it per currency and run each part." % ", ".join(codes), file=sys.stderr)
+        return 2
+    amount_cols = [cm[k] for k in ("revenue", "sessions") if cm.get(k)]
+    fmt = args.number_format or infer_number_format(r.get(c) for r in rows for c in amount_cols)
+    if fmt == "conflict":
+        print("the file mixes 1,234.56 and 1.234,56 styles; pass --number-format us or eu "
+              "after checking the export", file=sys.stderr)
         return 2
 
     # Shopify's native product export writes one row per VARIANT and per extra
     # image, with title and description populated only on the first row of each
     # handle. Treating those continuation rows as products would report a
     # catalog several times its real size and count every continuation row as an
-    # empty description. Collapse to one record per sku/handle first, keeping
-    # the first non-empty value of each field and the highest image count.
+    # empty description. Collapse to one record per handle first.
     merged = {}
     order = []
+    no_key = no_title_rows = unreadable = ambiguous = 0
     for raw in rows:
-        key = str(raw.get(cm["sku"], "")).strip()
+        key = str(raw.get(key_col) or "").strip()
         if not key:
+            no_key += 1
             continue
-        if key not in merged:
-            merged[key] = dict(raw)
+        if not grouped and not str(raw.get(cm["title"]) or "").strip():
+            no_title_rows += 1
+            continue
+        rec = merged.get(key)
+        if rec is None:
+            rec = {"fields": {}, "urls": set(), "img_num": 0, "revenue": None, "sessions": None,
+                   "rows": 0, "revenue_rows": 0}
+            merged[key] = rec
             order.append(key)
-            continue
-        target = merged[key]
+        rec["rows"] += 1
         for col, val in raw.items():
             sval = str(val or "").strip()
-            if not sval:
+            if not col or not sval:
                 continue
-            existing = str(target.get(col) or "").strip()
+            existing = str(rec["fields"].get(col) or "").strip()
             if not existing:
-                target[col] = val
-            elif cm.get("images") and col == cm["images"]:
-                # variant rows carry different image counts; the product has the
-                # highest of them, not whichever row happened to come first
-                try:
-                    if float(sval) > float(existing):
-                        target[col] = val
-                except ValueError:
-                    pass
+                rec["fields"][col] = val
             elif cm.get("description") and col == cm["description"] and len(sval) > len(existing):
-                target[col] = val
-    collapsed = len(rows) - len(merged)
-    rows = [merged[k] for k in order]
+                rec["fields"][col] = val
+        if cm.get("images"):
+            count, urls = image_refs(raw.get(cm["images"]))
+            rec["urls"] |= urls
+            rec["img_num"] = max(rec["img_num"], count or 0)
+        for name in ("revenue", "sessions"):
+            if cm.get(name):
+                value, status = parse_number(raw.get(cm[name]), fmt)
+                if status == "ok":
+                    rec[name] = (rec[name] or 0.0) + value
+                    if name == "revenue":
+                        rec["revenue_rows"] += 1
+                elif status == "ambiguous":
+                    ambiguous += 1
+                elif status == "unreadable":
+                    unreadable += 1
+    collapsed = sum(r["rows"] - 1 for r in merged.values())
+    summed_revenue = sum(1 for r in merged.values() if r["revenue_rows"] > 1)
 
+    if not merged:
+        print("no usable product rows (%d without a %s, %d without a title)"
+              % (no_key, key_name, no_title_rows), file=sys.stderr)
+        return 2
+
+    has_desc = bool(cm.get("description"))
     products = []
     desc_hashes = {}
-    for row in rows:
-        sku = str(row.get(cm["sku"], "")).strip()
-        if not sku:
-            continue
-        desc = row.get(cm.get("description", ""), "") if cm.get("description") else ""
+    for key in order:
+        rec = merged[key]
+        row = rec["fields"]
+        desc = row.get(cm["description"], "") if has_desc else ""
         wc = words(desc)
         flat = norm(strip_html(desc))
-        dhash = hashlib.sha1(flat.encode("utf-8")).hexdigest() if flat else None
+        dhash = hashlib.sha1(flat.encode("utf-8")).hexdigest() if flat and wc >= args.dup_min_words else None
         if dhash:
-            desc_hashes.setdefault(dhash, []).append(sku)
+            desc_hashes.setdefault(dhash, []).append(key)
 
-        img_raw = row.get(cm.get("images", ""), "") if cm.get("images") else ""
-        try:
-            images = int(float(str(img_raw).strip() or 0))
-        except ValueError:
-            images = len([p for p in str(img_raw).split(",") if p.strip()])
-
-        missing_attrs = []
-        for attr, col in attr_cols.items():
-            if not str(row.get(col, "")).strip():
-                missing_attrs.append(attr)
+        images = max(rec["img_num"], len(rec["urls"])) if cm.get("images") else None
+        missing_attrs = [a for a, col in attr_cols.items() if not str(row.get(col) or "").strip()]
+        category = (str(row.get(cm["category"]) or "").strip() or "(uncategorised)") if cm.get("category") else "(uncategorised)"
 
         products.append({
-            "sku": sku,
-            "title": str(row.get(cm["title"], "")).strip(),
-            "category": str(row.get(cm.get("category", ""), "")).strip() or "(uncategorised)" if cm.get("category") else "(uncategorised)",
-            "words": wc,
-            "thin": wc < args.thin_words,
-            "empty": wc == 0,
+            "sku": key,
+            "title": str(row.get(cm["title"]) or "").strip(),
+            "category": category,
+            "words": wc if has_desc else None,
+            "thin": (wc < args.thin_words) if has_desc else None,
+            "empty": (wc == 0) if has_desc else None,
             "images": images,
-            "image_gap": images < args.min_images if cm.get("images") else None,
+            "image_gap": (images < args.min_images) if images is not None else None,
             "missing_attributes": missing_attrs,
-            "revenue": money(row.get(cm.get("revenue", ""), "")) if cm.get("revenue") else 0.0,
-            "sessions": money(row.get(cm.get("sessions", ""), "")) if cm.get("sessions") else 0.0,
+            "revenue": None if rec["revenue"] is None else round(rec["revenue"], 2),
+            "sessions": None if rec["sessions"] is None else round(rec["sessions"], 2),
             "desc_hash": dhash,
         })
 
-    dupes = {h: skus for h, skus in desc_hashes.items() if len(skus) > 1}
-    duped_skus = {s for skus in dupes.values() for s in skus}
+    dupes = {h: keys for h, keys in desc_hashes.items() if len(keys) > 1}
+    duped_skus = {s for keys in dupes.values() for s in keys}
+    title_of = {p["sku"]: p["title"] for p in products}
 
     by_cat = {}
     for p in products:
@@ -199,7 +333,7 @@ def main():
         c["image_gap"] += 1 if p["image_gap"] else 0
         c["missing_attr_products"] += 1 if p["missing_attributes"] else 0
         c["duplicate"] += 1 if p["sku"] in duped_skus else 0
-        c["revenue"] += p["revenue"]
+        c["revenue"] += p["revenue"] or 0.0
 
     attr_gap_counts = {}
     for attr in attr_cols:
@@ -211,19 +345,28 @@ def main():
                 + (1 if p["image_gap"] else 0) + len(p["missing_attributes"]))
 
     queue = sorted((p for p in products if defect_score(p) > 0),
-                   key=lambda p: (-p["revenue"], -defect_score(p)))
+                   key=lambda p: (-(p["revenue"] or 0.0), -(p["sessions"] or 0.0), -defect_score(p)))
 
+    revenue_unknown = sum(1 for p in products if p["revenue"] is None) if cm.get("revenue") else 0
     summary = {
         "products": len(products),
         "attributes_checked": sorted(attr_cols.keys()) or ["none present in export"],
-        "thin_descriptions": sum(1 for p in products if p["thin"]),
-        "empty_descriptions": sum(1 for p in products if p["empty"]),
-        "duplicate_description_products": len(duped_skus),
-        "duplicate_description_clusters": len(dupes),
+        "description_column_present": has_desc,
+        "thin_descriptions": sum(1 for p in products if p["thin"]) if has_desc else None,
+        "empty_descriptions": sum(1 for p in products if p["empty"]) if has_desc else None,
+        "duplicate_description_products": len(duped_skus) if has_desc else None,
+        "duplicate_description_clusters": len(dupes) if has_desc else None,
         "products_missing_attributes": sum(1 for p in products if p["missing_attributes"]),
         "attribute_gap_counts": attr_gap_counts,
         "revenue_column_present": bool(cm.get("revenue")),
+        "products_revenue_unknown": revenue_unknown,
         "variant_rows_collapsed": collapsed,
+        "rows_without_key": no_key,
+        "rows_without_title_left_out": no_title_rows,
+        "revenue_cells_unreadable": unreadable,
+        "revenue_cells_ambiguous": ambiguous,
+        "currency": codes[0] if codes else None,
+        "number_format": fmt,
     }
 
     if args.json:
@@ -231,22 +374,42 @@ def main():
             "summary": summary,
             "by_category": by_cat,
             "work_queue_top50": queue[:50],
-            "duplicate_clusters": [{"skus": s} for s in list(dupes.values())[:50]],
+            "duplicate_clusters": [{"skus": s, "titles": [title_of[k] for k in s]}
+                                   for s in list(dupes.values())[:50]],
         }, indent=2))
         return 0
 
-    print("products: %d   thin: %d   empty: %d   duplicate copy: %d products in %d clusters"
-          % (summary["products"], summary["thin_descriptions"], summary["empty_descriptions"],
-             summary["duplicate_description_products"], summary["duplicate_description_clusters"]))
+    if has_desc:
+        print("products: %d   thin: %d   empty: %d   duplicate copy: %d products in %d clusters"
+              % (summary["products"], summary["thin_descriptions"], summary["empty_descriptions"],
+                 summary["duplicate_description_products"], summary["duplicate_description_clusters"]))
+    else:
+        print("products: %d   (no description column: thin, empty and duplicate copy not measured)"
+              % summary["products"])
     if collapsed:
         print("NOTE: %d continuation rows (extra variants/images sharing a handle) "
               "collapsed into their parent product." % collapsed)
+    if no_key:
+        print("NOTE: %d rows have no %s and were left out." % (no_key, key_name))
+    if no_title_rows:
+        print("NOTE: %d rows have a %s but no title and nothing (no handle column) links them to "
+              "a product; left out. They are usually variant rows. Add a handle column to group them."
+              % (no_title_rows, key_name))
+    if unreadable or ambiguous:
+        print("NOTE: %d revenue/sessions cells could not be read and %d (such as 1,234) could be a "
+              "thousand or a decimal; none were counted. Pass --number-format us or eu to settle "
+              "the second kind." % (unreadable, ambiguous))
+    if summed_revenue:
+        print("NOTE: revenue and sessions were SUMMED across the rows of %d products. If your file "
+              "repeats one product-level figure on every row, they are overstated." % summed_revenue)
     print("attributes checked: %s" % ", ".join(summary["attributes_checked"]))
     if attr_gap_counts:
         print("attribute gaps: %s"
               % ", ".join("%s=%d" % (a, n) for a, n in sorted(attr_gap_counts.items(), key=lambda x: -x[1]) if n))
     if not summary["revenue_column_present"]:
         print("NOTE: no revenue column, so the work queue is not commercially weighted.")
+    elif revenue_unknown:
+        print("NOTE: %d products have no readable revenue; they sort after the others." % revenue_unknown)
     print()
     print("%-28s %9s %7s %7s %7s %10s %12s"
           % ("category", "products", "thin", "empty", "dupes", "img_gap", "revenue"))
@@ -268,7 +431,9 @@ def main():
             flags.append("images=%d" % p["images"])
         if p["missing_attributes"]:
             flags.append("missing:" + ",".join(p["missing_attributes"][:3]))
-        print("  %-22s %10.2f  %s" % (p["sku"][:22], p["revenue"], " ".join(flags)))
+        print("  %-22s %10s  %s" % (p["sku"][:22],
+                                    "-" if p["revenue"] is None else "%.2f" % p["revenue"],
+                                    " ".join(flags)))
     if len(queue) > 15:
         print("  ... %d more, use --json for the full queue" % (len(queue) - 15))
     return 0
